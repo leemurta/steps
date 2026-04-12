@@ -1,14 +1,18 @@
 package com.leemurta.steps.widget
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.widget.RemoteViews
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.leemurta.steps.MainActivity
 import com.leemurta.steps.R
 import com.leemurta.steps.data.StepRepository
 import com.leemurta.steps.worker.SyncStepsWorker
@@ -28,6 +32,9 @@ class StepWidgetProvider : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         scheduleSyncWork(context)
+        // Kick off an immediate sync so the widget has real data right away
+        WorkManager.getInstance(context)
+            .enqueue(OneTimeWorkRequestBuilder<SyncStepsWorker>().build())
     }
 
     override fun onDisabled(context: Context) {
@@ -35,7 +42,7 @@ class StepWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val WORK_NAME = "step_sync"
+        private const val WORK_NAME = "step_sync_periodic"
 
         private val RING_IDS = listOf(
             R.id.ring_0, R.id.ring_1, R.id.ring_2,
@@ -72,6 +79,14 @@ class StepWidgetProvider : AppWidgetProvider() {
 
             val views = RemoteViews(context.packageName, R.layout.step_widget)
 
+            // Tap the widget to open MainActivity
+            val tapIntent = Intent(context, MainActivity::class.java)
+            val tapPending = PendingIntent.getActivity(
+                context, 0, tapIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_root, tapPending)
+
             weekSteps.forEachIndexed { index, daySteps ->
                 val bitmap = StepWidgetRenderer.renderRing(daySteps.steps, goal, ringSize)
                 views.setImageViewBitmap(RING_IDS[index], bitmap)
@@ -81,12 +96,15 @@ class StepWidgetProvider : AppWidgetProvider() {
                 } else {
                     today.minusDays((6 - index).toLong())
                 }
-                views.setTextViewText(LABEL_IDS[index], if (date.isEqual(today)) "Today" else date.format(dayFormatter))
+                views.setTextViewText(
+                    LABEL_IDS[index],
+                    if (date.isEqual(today)) "Today" else date.format(dayFormatter)
+                )
 
                 val stepsText = when {
-                    daySteps.steps == 0L     -> "—"
-                    daySteps.steps >= 1000L  -> String.format("%.1fk", daySteps.steps / 1000f)
-                    else                     -> daySteps.steps.toString()
+                    daySteps.steps == 0L    -> "—"
+                    daySteps.steps >= 1000L -> String.format("%.1fk", daySteps.steps / 1000f)
+                    else                    -> daySteps.steps.toString()
                 }
                 views.setTextViewText(STEPS_IDS[index], stepsText)
             }

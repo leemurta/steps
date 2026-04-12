@@ -4,4 +4,6 @@
     <string name="widget_title">Steps</string>
     <string name="widget_description">7-day step history widget</string>
     <string name="refresh_widget">Refresh Widget</string>
+    <string name="install_health_connect">Install Health Connect</string>
+    <string name="open_health_connect">Open Health Connect</string>
 </resources>
